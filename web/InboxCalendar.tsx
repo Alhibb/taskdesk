@@ -6,7 +6,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { api } from "./api.ts";
 import { I } from "./icons.tsx";
-import { Button, CloseX, IconButton, Spinner } from "./ui.tsx";
+import { Button, CloseX, IconButton, Shimmer, SkeletonRows } from "./ui.tsx";
 import { avatarHue } from "./inbox-rules.ts";
 import { dayOf, dayRange, nowIndex, shiftDay as shift, type Agenda, type CalEvent, type JoinKind } from "./inboxcalendar.ts";
 import { getLang, langLocale, useT } from "./i18n.ts";
@@ -100,7 +100,7 @@ export function CalendarPane({ day, setDay, now, full, onClose, onChannels }: { 
 
   const body = () => {
     if (error) return <p className="ib-cal-note ib-sync-err">{error}</p>;
-    if (!data) return <div className="ib-cal-note"><Spinner size="sm" label={tr("Loading…")} /></div>;
+    if (!data) return <SkeletonRows rows={4} className="ib-cal-note" label={tr("Loading…")} />;
     if (!data.accounts.length)
       return (
         <div className="ib-cal-empty">
@@ -161,7 +161,7 @@ export function CalendarPane({ day, setDay, now, full, onClose, onChannels }: { 
           <span className="muted">{rel ? short : date}</span>
         </div>
         <span className="ib-sp" />
-        {busy && data && <Spinner size="sm" label={tr("Loading…")} />}
+        {busy && data && <Shimmer className="muted">{tr("Loading…")}</Shimmer>}
         {day !== today && (
           <Button size="sm" variant="ghost" tip={tr("Back to today · T")} onClick={() => setDay(today)}>
             {tr("Today")}

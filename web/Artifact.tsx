@@ -6,7 +6,9 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import type { Link } from "./api.ts";
 import { I } from "./icons.tsx";
-import { Button, IconButton, Select } from "./ui.tsx";
+import { Button, IconButton, Select, Kbd } from "./ui.tsx";
+import { Button as UiButton } from "./components/ui/button.tsx";
+import { Textarea } from "./components/ui/textarea.tsx";
 import { linkTarget } from "./mode.ts";
 import { openLink, PREVIEW_OK, previewNavKey } from "./links.ts";
 import { FrameHost, framePlace, frameShot, frameSrc, isFilePreview } from "./framehost.ts";
@@ -72,7 +74,7 @@ function ChromeSignIn({ onDone }: { onDone: (profile: string) => void }) {
     <span className="preview-signin">
       <span>{tr("Use the sign-in of Chrome profile")}</span>
       <Select value={dir} onChange={setDir} disabled={busy} ariaLabel={tr("Chrome profile")} options={profiles.map((p) => ({ value: p.dir, label: p.lastUsed ? tr("{name} (last used)", { name: p.name }) : p.name }))} />
-      <Button variant="primary" size="sm" onClick={go} disabled={busy || !dir}>
+      <Button busy={busy} variant="primary" size="sm" onClick={go} disabled={busy || !dir}>
         {busy ? tr("Copying…") : tr("Use Chrome sign-in")}
       </Button>
       {busy && <span className="preview-hint">{tr("If macOS asks for Keychain access, click “Allow”, not “Always Allow”.")}</span>}
@@ -138,8 +140,9 @@ export function ArtifactCards({ items }: { items: Link[] }) {
           <span className="artifact-icon">
             <I.artifact />
           </span>
-          <button
+          <UiButton
             type="button"
+            variant="ghost"
             className="artifact-main"
             onClick={() => viewArtifact(a)}
             title={a.url}
@@ -149,7 +152,7 @@ export function ArtifactCards({ items }: { items: Link[] }) {
             </span>
             {/* i18n-ignore */}
             <span className="artifact-sub">claude.ai · {shortId(a.url)}</span>
-          </button>
+          </UiButton>
           <Button
             variant="primary" size="sm"
             onClick={() => viewArtifact(a)}
@@ -157,16 +160,11 @@ export function ArtifactCards({ items }: { items: Link[] }) {
           >
             {tr("View")}
           </Button>
-          <a
-            className="icon-btn"
-            href={a.url}
-            target="_blank"
-            rel="noreferrer"
-            data-here=""
-            data-tip={openIn(tr)}
-          >
-            <I.external />
-          </a>
+          <UiButton asChild variant="ghost" size="icon" className="icon-btn">
+            <a href={a.url} target="_blank" rel="noreferrer" data-here="" data-tip={openIn(tr)} aria-label={openIn(tr)}>
+              <I.external />
+            </a>
+          </UiButton>
         </div>
       ))}
     </div>
@@ -557,7 +555,7 @@ export function ArtifactPane({ preview, onClose, hidden, onFail, taskId }: { pre
         <span className="preview-title" title={preview.url}>
           {title}
         </span>
-        {loading && <span className="spin sm" />}
+        {loading && <span className="art-loading td-shimmer" role="status" aria-label={tr("Loading")} />}
         <IconButton disabled={!nav.back} onClick={() => go("back")} tip={tr("Back · ⌘[ or ⌘←")} label={tr("Back")}>
           <I.back />
         </IconButton>
@@ -573,28 +571,21 @@ export function ArtifactPane({ preview, onClose, hidden, onFail, taskId }: { pre
           <I.home />
         </IconButton>
         {desktop && !framed && isArtifact(preview.url) && (
-          <button
-            type="button"
-            className={`icon-btn${account ? " on" : ""}`}
-            onClick={() => setAccount((a) => !a)}
-            data-tip={tr("Change claude.ai account")}
-            aria-label={tr("Change claude.ai account")}
-          >
+          <IconButton on={account} className={account ? "on" : undefined} onClick={() => setAccount((a) => !a)} label={tr("Change claude.ai account")}>
             <I.user />
-          </button>
+          </IconButton>
         )}
         {shown && (
-          <button
-            type="button"
-            className={`icon-btn${picking ? " on" : ""}`}
+          <IconButton
+            on={picking}
+            className={picking ? "on" : undefined}
             disabled={!ready || (framed && !talks)}
             onClick={togglePick}
-            data-tip={picking ? tr("Stop picking · esc") : tr("Pick an element for your reply · P")}
-            aria-label={picking ? tr("Stop picking") : tr("Pick an element for your reply")}
-            aria-pressed={picking}
+            tip={picking ? tr("Stop picking · esc") : tr("Pick an element for your reply · P")}
+            label={picking ? tr("Stop picking") : tr("Pick an element for your reply")}
           >
             <I.pick />
-          </button>
+          </IconButton>
         )}
         <IconButton disabled={!ready} onClick={() => reload()} tip={tr("Reload")} label={tr("Reload")}>
           <I.reload />
@@ -606,16 +597,15 @@ export function ArtifactPane({ preview, onClose, hidden, onFail, taskId }: { pre
         >
           <I.external />
         </IconButton>
-        <button
-          type="button"
-          className={`icon-btn${full ? " on" : ""}`}
+        <IconButton
+          on={full}
+          className={full ? "on" : undefined}
           onClick={() => setFull((f) => !f)}
-          data-tip={full ? tr("Back next to the chat · ⇧V or Esc") : tr("Full screen · ⇧V")}
-          aria-label={full ? tr("Exit full screen") : tr("Full screen")}
-          aria-pressed={full}
+          tip={full ? tr("Back next to the chat · ⇧V or Esc") : tr("Full screen · ⇧V")}
+          label={full ? tr("Exit full screen") : tr("Full screen")}
         >
           {full ? <I.shrink /> : <I.expand />}
-        </button>
+        </IconButton>
         <IconButton onClick={onClose} tip={tr("Close preview · V")} label={tr("Close preview")}>
           <I.close />
         </IconButton>
@@ -625,9 +615,9 @@ export function ArtifactPane({ preview, onClose, hidden, onFail, taskId }: { pre
           <span>
             {tn("{click}, then say what to change. {up} {down}: parent, child · {esc}: stop", {
               click: <b>{tr("Click an element or drag over an area")}</b>,
-              up: <kbd>↑</kbd>,
-              down: <kbd>↓</kbd>,
-              esc: <kbd>esc</kbd>,
+              up: <Kbd>↑</Kbd>,
+              down: <Kbd>↓</Kbd>,
+              esc: <Kbd>esc</Kbd>,
             })}
           </span>
           <Button size="sm" onClick={stopPick}>
@@ -744,7 +734,8 @@ function PickComment({ pick, view, onDone }: { pick: Picked; view: HTMLElement |
         <span className="pick-comment-icon" aria-hidden="true">
           <I.pick />
         </span>
-        <textarea
+        <Textarea
+          bare
           ref={input}
           rows={1}
           value={text}
@@ -762,9 +753,9 @@ function PickComment({ pick, view, onDone }: { pick: Picked; view: HTMLElement |
             }
           }}
         />
-        <button type="button" className="pick-comment-send" onClick={send} data-tip={tr("Add to your reply · ↵")} aria-label={tr("Add to your reply")}>
+        <IconButton size="sm" className="pick-comment-send" onClick={send} tip={tr("Add to your reply · ↵")} label={tr("Add to your reply")}>
           <I.arrowUp />
-        </button>
+        </IconButton>
       </div>
     </div>
   );

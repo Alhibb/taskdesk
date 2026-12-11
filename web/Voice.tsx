@@ -321,7 +321,7 @@ export function VoiceHead({ voice, onRetry, onCancel, dictated = false }: { voic
   const state =
     voice.state === "pending" ? (
       <span className="voice-state pending">
-        {tr("Transcribing")}<span className="voice-dots" />
+        <span className="td-shimmer-text">{tr("Transcribing…")}</span>
       </span>
     ) : voice.state === "empty" ? (
       <span className="voice-state">{tr("Nothing heard")}</span>
@@ -342,15 +342,14 @@ export function VoiceHead({ voice, onRetry, onCancel, dictated = false }: { voic
   return (
     <div className={`voice-head ${voice.state}${dictated ? " dictated" : ""}`}>
       {canPlay ? (
-        <button
-          type="button"
+        <IconButton
+          size="sm"
           className={`voice-icon voice-play${player.on ? " on" : ""}`}
           onClick={player.toggle}
-          data-tip={player.on ? tr("Pause") : tr("Play the voice message")}
-          aria-label={player.on ? tr("Pause") : tr("Play the voice message")}
+          label={player.on ? tr("Pause") : tr("Play the voice message")}
         >
           {player.on ? <I.pause /> : <I.play />}
-        </button>
+        </IconButton>
       ) : (
         <span className="voice-icon">
           <I.mic />
