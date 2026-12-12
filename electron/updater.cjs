@@ -40,25 +40,17 @@ function channelFile(env = process.env, home = require('node:os').homedir()) {
 }
 
 /**
- * The channel the app updates on: TASKDESK_UPDATE_CHANNEL, else the channel file, else stable. With `write`, a missing
- * file is made with stable, so the channel shows and switches in Settings › Care.
+ * The channel the app updates on: TASKDESK_UPDATE_CHANNEL, else the channel file, else stable. It never writes: a
+ * stable file written before the first update check (firstChannel) would keep a new Beta install on stable (#1203).
  */
-function updateChannel({ env = process.env, file = channelFile(env), fsx = fs, write = false } = {}) {
+function updateChannel({ env = process.env, file = channelFile(env), fsx = fs } = {}) {
   const fromEnv = channelOf(env.TASKDESK_UPDATE_CHANNEL);
   if (fromEnv) return fromEnv;
   let text = null;
   try {
     text = fsx.readFileSync(file, 'utf8');
   } catch {}
-  const c = channelOf(text);
-  if (c) return c;
-  if (text === null && write) {
-    try {
-      fsx.mkdirSync(path.dirname(file), { recursive: true });
-      fsx.writeFileSync(file, 'stable\n');
-    } catch {}
-  }
-  return 'stable';
+  return channelOf(text) || 'stable';
 }
 
 /**
@@ -160,6 +152,11 @@ function pointerTag(release) {
   return m ? m[1] : null;
 }
 
+/** Whether a desktop release was built from a hotfix release/X.Y branch (not for the edge channel). */
+function isHotfixRelease(release) {
+  return /<!--\s*release-branch:\s*release\/\d+\.\d+\s*-->/.test(String(release?.body || ''));
+}
+
 const versionOfTag = (tag) => (TAG.exec(String(tag || '')) || []).slice(1).join('.');
 
 /**
@@ -180,7 +177,7 @@ function releaseSource({ fetch, repo = REPO, list = `https://api.github.com/repo
     return data;
   };
   const source = async (channel) => {
-    if (channel === 'edge') return (await get(list)) || [];
+    if (channel === 'edge') return ((await get(list)) || []).filter((r) => !isHotfixRelease(r));
     const tags = [];
     for (const name of channel === 'beta' ? ['beta', 'stable'] : ['stable']) {
       const t = pointerTag(await get(`https://api.github.com/repos/${repo}/releases/tags/desktop-${name}`));
@@ -252,7 +249,7 @@ function pickRelease(releases, current, repo = REPO) {
 // signed by the same Developer ID and swaps the app at the next start (or at once with Update Now). The service the app
 // carries (electron/localservice.cjs) updates with it. An unsigned app (a local build) cannot update: 'error'.
 // The earlier releases were one universal app (Taskdesk-darwin-universal.zip, RELEASES.json) and the apps installed from
-// them look for exactly these two names: the release keeps publishing them until 2027-03-09 (LEGACY_UNIVERSAL_UNTIL in
+// them look for exactly these two names: the release keeps publishing them until 2026-12-20 (LEGACY_UNIVERSAL_UNTIL in
 // scripts/mac-sign.mjs); the app inside already updates into its own architecture's zip.
 const MAC_ZIP = 'Taskdesk-darwin-universal.zip';
 const MAC_FEED = 'RELEASES.json';
@@ -291,6 +288,11 @@ function downloadedBytes(entries, version) {
     most = Math.max(most, Number(e.size) || 0);
   }
   return most;
+}
+
+/** Started with --update-now (TaskdeskSetup.exe run over an installed Taskdesk): Update Now at once. */
+function wantsUpdateNow(argv) {
+  return (argv || []).some((a) => String(a) === '--update-now');
 }
 
 /** Update.exe of a Squirrel install: one folder above the running app-<version>\ folder. */
@@ -599,7 +601,7 @@ async function swapAppImage({ fetch, url, want, digest, appImage, fsx = fs, onPr
  * 'restarting', 'downloading', 'notice' (a .deb/.rpm: the download page opened), 'latest', 'error' or 'off'.
  * `api`: the releases list (GitHub's by default; the install check of CI points it at a local one).
  */
-function setupLinux({ app, net, shell, kind, appImage = process.env.APPIMAGE, log = () => {}, onChange = () => {}, onProgress = () => {}, notify = () => {}, repo = REPO, api = `https://api.github.com/repos/${repo}/releases?per_page=30`, every = EVERY, firstAfter = 60_000, channel = null }) {
+function setupLinux({ app, net, shell, kind, appImage = process.env.APPIMAGE, restart: restartApp = null, log = () => {}, onChange = () => {}, onProgress = () => {}, notify = () => {}, repo = REPO, api = `https://api.github.com/repos/${repo}/releases?per_page=30`, every = EVERY, firstAfter = 60_000, channel = null }) {
   const asset = linuxAsset(kind);
   const on = !!asset && (kind !== 'appimage' || (!!appImage && fs.existsSync(appImage)));
   let state = on ? 'idle' : 'off';
@@ -616,7 +618,9 @@ function setupLinux({ app, net, shell, kind, appImage = process.env.APPIMAGE, lo
   };
   const fetch = (u, o) => net.fetch(u, o);
   const restart = () => {
-    // The AppImage's own path (the mounted copy goes away with this process), with the same arguments.
+    // main.cjs passes the app's one restart (linux.cjs restartApp: a waiter starts the AppImage's file once this
+    // process is gone, #1110). Without it: the AppImage's own path (the mounted copy goes away with this process).
+    if (restartApp) return void restartApp();
     app.relaunch({ execPath: appImage, args: process.argv.slice(1) });
     app.exit(0);
   };
@@ -695,4 +699,4 @@ function setupLinux({ app, net, shell, kind, appImage = process.env.APPIMAGE, lo
   };
 }
 
-module.exports = { shownOf, channelOf, channelFile, updateChannel, setUpdateChannel, startChannel, firstChannel, ownChannel, pointerTag, releaseSource, squirrelEvent, pickRelease, pickMacRelease, macAssets, MAC_ZIP, MAC_FEED, newer, downloadedBytes, updateExe, windowsIdentity, handleSquirrelEvent, setup, linuxAsset, pickLinuxRelease, parseSums, swapAppImage, setupLinux, REPO, SQUIRREL_ID };
+module.exports = { wantsUpdateNow, shownOf, channelOf, channelFile, updateChannel, setUpdateChannel, startChannel, firstChannel, ownChannel, pointerTag, isHotfixRelease, releaseSource, squirrelEvent, pickRelease, pickMacRelease, macAssets, MAC_ZIP, MAC_FEED, newer, downloadedBytes, updateExe, windowsIdentity, handleSquirrelEvent, setup, linuxAsset, pickLinuxRelease, parseSums, swapAppImage, setupLinux, REPO, SQUIRREL_ID };
