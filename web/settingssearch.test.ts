@@ -6,6 +6,7 @@ import { englishOf } from "./i18n.ts";
 import type { SettingsId } from "./Settings.tsx";
 
 const SECTIONS: { id: SettingsId; label: string }[] = [
+  { id: "profile", label: "Profile" },
   { id: "general", label: "General" },
   { id: "behavior", label: "Behavior" },
   { id: "care", label: "Care" },
@@ -16,6 +17,7 @@ const SECTIONS: { id: SettingsId; label: string }[] = [
   { id: "logins", label: "Connectors" },
   { id: "folders", label: "Per folder" },
   { id: "passwords", label: "Passwords" },
+  { id: "secrets", label: "Secrets" },
   { id: "mac", label: "Your computer" },
   { id: "phone", label: "Phone app" },
   { id: "chats", label: "Personal assistant" },
@@ -55,6 +57,15 @@ test("typos still find it", () => {
   assert.equal(first("whatsap")?.label, "WhatsApp");
 });
 
+test("single adjacent-letter transposition in 4-6 char words matches with distance 1", () => {
+  assert.equal(first("voiec")?.label, "Voice input");
+  assert.equal(first("suond")?.label, "Sound when a task needs you");
+  assert.equal(first("pohne")?.label, "Phone app");
+  // two edits away from "voice" must not match when max=1
+  assert.ok(!searchSettings("voeic", rows).some((h) => h.label === "Voice input"));
+  assert.ok(!searchSettings("vxxce", rows).some((h) => h.label === "Voice input"));
+});
+
 test("connectors of the catalog are found by name", () => {
   const h = first("slack");
   assert.equal(h?.label, "Slack");
@@ -83,7 +94,7 @@ test("markParts marks what was typed, at a word's start first", () => {
 test("every fixed label of a settings row in web/ is in the index", () => {
   const known = new Set(SETTINGS_INDEX.flatMap((e) => [e.label, e.find ?? ""]));
   // Placeholders and lines that only show a state, not a setting.
-  const skip = new Set(["Loading…", "None yet", "No vault yet", "None connected", "Not set up yet", "Why it waits", "Why", "Newest", "Updates", "How", "None", ""]);
+  const skip = new Set(["Loading…", "None yet", "Nobody yet: link your account above.", "No vault yet", "None connected", "Not set up yet", "Why it waits", "Why", "Newest", "Updates", "How", "None", ""]);
   const missing: string[] = [];
   for (const f of readdirSync(new URL(".", import.meta.url)).filter((f) => f.endsWith(".tsx"))) {
     const src = readFileSync(new URL(f, import.meta.url), "utf8");
@@ -112,4 +123,10 @@ test("a hit's place names each part once", () => {
 test("load and upgrade words find Settings › Load", () => {
   assert.equal(first("load")?.section, "load");
   assert.equal(first("upgrade server")?.section, "load");
+});
+
+test("key and token words find Settings › Secrets", () => {
+  assert.ok(searchSettings("api key", rows).slice(0, 3).some((h) => h.section === "secrets"));
+  assert.equal(searchSettings("secrets", rows)[0]?.section, "secrets");
+  assert.ok(searchSettings("bot token", rows).some((h) => h.section === "secrets"));
 });

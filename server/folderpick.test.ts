@@ -44,6 +44,8 @@ test('a new folder: a clean name in the root, next free number when it exists', 
 
 test('slug and freePath', () => {
   assert.equal(slug('Größe Über Ärger'), 'grosse-uber-arger');
+  assert.equal(slug('Kış Bahçesi'), 'kis-bahcesi');
+  assert.equal(slug('Smørrebrød Łódź'), 'smorrebrod-lodz');
   assert.equal(slug('a'.repeat(60)).length, 40);
   assert.equal(freePath('/r', ''), '/r/new-project');
 });
@@ -66,6 +68,14 @@ test('aboutFolder reads package.json, else the README', () => {
   assert.equal(aboutFolder(dir), 'A tool that does a useful thing for people.');
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ description: 'From package.json' }));
   assert.equal(aboutFolder(dir), 'From package.json');
+});
+
+test('aboutFolder never follows a README link out of the folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-about-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'td-outside-'));
+  fs.writeFileSync(path.join(outside, 'secret'), 'A secret line that must never reach a prompt.\n');
+  fs.symlinkSync(path.join(outside, 'secret'), path.join(dir, 'README.md'));
+  assert.equal(aboutFolder(dir), undefined);
 });
 
 test('makeRepo makes a git repository', async () => {
