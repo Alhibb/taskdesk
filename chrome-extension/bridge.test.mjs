@@ -56,3 +56,32 @@ test('bridge client socket enforces BRIDGE_CLIENT_TOKEN when configured', async 
     b.close()
   }
 })
+
+test('bridge ignores null and non-object JSON messages without crashing', async () => {
+  const b = createBridge({ clientPort: 0, extPort: 0, token: 'ext-secret', quiet: true })
+  await b.listen()
+  const cPort = b.clientServer.address().port
+  const ePort = b.extServer.address().port
+  const cli = new WebSocket(`ws://127.0.0.1:${cPort}/devtools/browser/relay`)
+  const ext = new WebSocket(`ws://127.0.0.1:${ePort}/ext?token=ext-secret`)
+  try {
+    await Promise.all([
+      new Promise((r) => cli.once('open', r)),
+      new Promise((r) => ext.once('open', r)),
+    ])
+    ext.send('null')
+    ext.send('123')
+    ext.send('[]')
+    cli.send('null')
+    cli.send('"str"')
+    // Close extension and send null from client (hits the !ext branch with m.id).
+    ext.close()
+    await new Promise((r) => ext.once('close', r))
+    cli.send('null')
+    assert.equal(await httpReq(cPort, '/status'), 200)
+  } finally {
+    cli.close()
+    ext.close()
+    b.close()
+  }
+})

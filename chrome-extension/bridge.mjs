@@ -84,6 +84,7 @@ export function createBridge(opts = {}) {
     log('extension connected')
     ws.on('message', (data) => {
       let m; try { m = JSON.parse(data) } catch { return }
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return
       if (m.ping) { safeSend(ws, JSON.stringify({ pong: 1 })); return }
       if (m.hello) { extInfo = { ...extInfo, ...m.hello }; return }
       if (typeof m.tabs === 'number') { extInfo.tabCount = m.tabs; return }
@@ -147,6 +148,7 @@ export function createBridge(opts = {}) {
     log('client', cid, 'connected', label)
     ws.on('message', (data) => {
       let m; try { m = JSON.parse(data) } catch { return }
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return
       if (!ext || ext.readyState !== 1) return safeSend(ws, JSON.stringify({ id: m.id, error: { code: -32000, message: 'Chrome extension not connected' } }))
       safeSend(ext, JSON.stringify({ cid, label, ...m }))
     })
