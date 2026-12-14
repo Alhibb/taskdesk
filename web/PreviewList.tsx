@@ -2,7 +2,7 @@
 // "Show more") and the dev servers of its .taskdesk/launch.json (server/devservers.ts), each with Open, and the
 // servers with Start, Restart and Stop. It shows when the Preview tab opens without a page, and from the list button
 // in the page's head. One line per row, so it stays short in a narrow side panel.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Task } from "./api.ts";
 import { logTail, type DevServer, type DevServerList } from "./devservers.ts";
 import { I } from "./icons.tsx";
@@ -21,11 +21,20 @@ export function PreviewList({ task, current, onOpen, onBack }: { task: Task; cur
   const [dev, setDev] = useState<DevServerList | null>(null);
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [err, setErr] = useState<Record<string, { error: string; log: string }>>({});
+  const taskIdRef = useRef(task.id);
+  taskIdRef.current = task.id;
   const load = useCallback(() => {
-    api.devServers(task.id).then(setDev, () => setDev({ root: null, servers: [], errors: [] }));
+    const id = task.id;
+    api.devServers(id).then(
+      (d) => taskIdRef.current === id && setDev(d),
+      () => taskIdRef.current === id && setDev({ root: null, servers: [], errors: [] }),
+    );
   }, [task.id]);
   // While it shows: again every 5 s, so a server the agent starts or stops shows its state.
   useEffect(() => {
+    setCount(PAGE_STEP);
+    setDev(null);
+    setErr({});
     load();
     const t = setInterval(() => document.visibilityState === "visible" && load(), 5000);
     return () => clearInterval(t);
