@@ -28,6 +28,13 @@ const API = () => process.env.TASKDESK_SLACK_API || 'https://slack.com/api';
 type State = 'off' | 'connecting' | 'connected' | 'error';
 type Conn = { state: State; error?: string; stop: boolean; ws?: WebSocket };
 const conns = new Map<string, Conn>();
+const setupGen = new Map<string, number>();
+const bumpGen = (person: string | null) => {
+  const k = keyOf(person);
+  const g = (setupGen.get(k) ?? 0) + 1;
+  setupGen.set(k, g);
+  return g;
+};
 
 export const isBotToken = (t: unknown): t is string => typeof t === 'string' && /^xoxb-[\w-]{20,}$/.test(t.trim());
 export const isAppToken = (t: unknown): t is string => typeof t === 'string' && /^xapp-[\w-]{20,}$/.test(t.trim());
@@ -145,8 +152,12 @@ export async function setTokens(person: string | null, bot: unknown, app: unknow
   });
   if (botTaken(files, person, (c) => c.botUserId === me.user_id)) throw new Error('Someone else on this server connected this Slack app already. Make an app of your own from the link above.');
   stop(person);
+  const gen = bumpGen(person);
+  const appId = await appIdOf(b, me.bot_id);
+  if (setupGen.get(keyOf(person)) !== gen) return slackStatus(person);
+  stop(person);
   files.setSecret(person, { bot: b, app: a });
-  files.write(person, { bot: me.user, botUserId: me.user_id, team: me.team_id, teamName: me.team, appId: await appIdOf(b, me.bot_id) });
+  files.write(person, { bot: me.user, botUserId: me.user_id, team: me.team_id, teamName: me.team, appId });
   void connect(person);
   await waitUp(person);
   return slackStatus(person);
@@ -179,6 +190,7 @@ export function setSlackAllow(person: string | null, ids: unknown): SlackStatus 
 
 /** Forgets the tokens and who may write, and stops. */
 export function slackUnlink(person: string | null): SlackStatus {
+  bumpGen(person);
   stop(person);
   dropCodes(person, 'slack');
   files.setSecret(person, null);
